@@ -13,6 +13,7 @@
             "name": "Nearby Vehicle Alert",
             "object": "car",
             "proximity": ["Near"],
+            "movement": ["Unknown", "Stationary", "Moving Away"],
             "action": "Warning: Vehicle nearby",
             "priority": 3
         },
@@ -23,6 +24,32 @@
             "proximity": ["Near"],
             "action": "Person nearby",
             "priority": 1
+        },
+        {
+            "id": "R4",
+            "name": "Approaching Car Alert",
+            "object": "car",
+            "proximity": ["Near", "Medium"],
+            "movement": ["Approaching"],
+            "action": "Warning: Car approaching",
+            "priority": 4
+        },
+        {
+            "id": "R5",
+            "name": "Animal Alert",
+            "object": "animal",
+            "proximity": ["Near", "Medium"],
+            "action": "Warning: Animal ahead",
+            "priority": 2
+        },
+        {
+            "id": "R6",
+            "name": "Path Obstacle Alert",
+            "object": "obstacle",
+            "direction": ["Center"],
+            "proximity": ["Near", "Medium"],
+            "action": "Obstacle ahead",
+            "priority": 3
         }
     ]
 }

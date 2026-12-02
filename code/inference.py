@@ -14,6 +14,9 @@ def evaluate_rules(detections):
             if detection["object"] != rule["object"]:
                 continue
 
+            if detection["direction"] not in rule.get("direction", ["Left", "Center", "Right"]):
+                continue
+
             if detection["proximity"] not in rule["proximity"]:
                 continue
 

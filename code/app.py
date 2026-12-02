@@ -10,7 +10,11 @@ model = YOLO("yolov8n.pt")
 TARGET_CLASSES = {
     0: "person",
     2: "car",
-    11: "stop sign"
+    5: "car",
+    7: "car",
+    11: "stop sign",
+    **{i: "animal" for i in range(14, 24)},
+    **{i: "obstacle" for i in (10, 13, 56, 58)}
 }
 
 previous_areas = {}
