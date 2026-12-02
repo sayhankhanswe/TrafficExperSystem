@@ -1,3 +1,6 @@
+## Before Making Changes to the project
+
+Make sure to save screenshots every time you make a visually noticable change, so that we can add it to the report
 
 ## What we currently have
 
