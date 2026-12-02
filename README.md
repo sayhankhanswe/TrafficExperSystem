@@ -19,7 +19,9 @@
 - Run `app.py` from inside the `code` folder.
 - Open http://127.0.0.1:5000 in your browser.
 
-##Remaining Features in Scope
+---
+
+## Remaining Features in Scope
 
 These are the features we originally intended to develop:
 
