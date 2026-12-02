@@ -1,4 +1,3 @@
-# Traffic Expert System
 
 ## What we currently have
 
@@ -19,11 +18,7 @@
 - Run `app.py` from inside the `code` folder.
 - Open http://127.0.0.1:5000 in your browser.
 
----
-
 ## Remaining Features in Scope
-
-These are the features we originally intended to develop:
 
 - **Car detection:** Implement and test reliable car detection and approaching-vehicle warnings.
 - **Stop sign detection:** Implement and test reliable stop sign detection and spoken alerts.
@@ -34,3 +29,6 @@ These are the features we originally intended to develop:
 - **Haptic feedback:** Simulate vibration alerts on the dashboard for urgent warnings.
 - **Improved context:** Improve estimates of object proximity, movement, and potential danger.
 - **Testing:** Test the system with different objects, distances, movements, and environments.
+
+---
+Sayhan 1:40pm
