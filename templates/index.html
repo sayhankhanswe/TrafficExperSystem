@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Multimedia Expert System</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body>
+    <header>
+        <h1>Multimedia Expert System</h1>
+        <p>Environmental Awareness Prototype</p>
+    </header>
+
+    <main>
+        <section class="camera-panel">
+            <h2>Live Environment</h2>
+            <img id="camera-feed" src="{{ url_for('video_feed') }}" alt="Live webcam feed">
+        </section>
+
+        <section class="alerts-panel">
+            <h2>Expert System Alerts</h2>
+            <div id="alerts">
+                <p>Waiting for detections...</p>
+            </div>
+        </section>
+
+        <section class="detections-panel">
+            <h2>Detected Objects & Context</h2>
+            <div id="detections">
+                <p>Waiting for detections...</p>
+            </div>
+        </section>
+    </main>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+</body>
+</html>

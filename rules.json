@@ -1,0 +1,28 @@
+{
+    "rules": [
+        {
+            "id": "R1",
+            "name": "Stop Sign Alert",
+            "object": "stop sign",
+            "proximity": ["Near", "Medium", "Far"],
+            "action": "Stop sign detected",
+            "priority": 2
+        },
+        {
+            "id": "R2",
+            "name": "Nearby Vehicle Alert",
+            "object": "car",
+            "proximity": ["Near"],
+            "action": "Warning: Vehicle nearby",
+            "priority": 3
+        },
+        {
+            "id": "R3",
+            "name": "Nearby Person Alert",
+            "object": "person",
+            "proximity": ["Near"],
+            "action": "Person nearby",
+            "priority": 1
+        }
+    ]
+}
