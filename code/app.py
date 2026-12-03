@@ -1,3 +1,8 @@
+import argparse
+import os
+import platform
+import time
+from collections import deque
 from flask import Flask, render_template, Response, jsonify
 import cv2
 from ultralytics import YOLO
@@ -17,7 +22,26 @@ TARGET_CLASSES = {
     **{i: "obstacle" for i in (10, 13, 56, 58)}
 }
 
-previous_areas = {}
+# Recent box sizes for each tracked object: track_id -> deque of (time, area).
+movement_history = {}
+
+# Movement is judged by comparing an object's box size now with its size
+# about MOVEMENT_WINDOW seconds ago. A change bigger than MOVEMENT_THRESHOLD
+# (as a fraction, so 0.10 = 10%) counts as approaching or moving away.
+MOVEMENT_WINDOW = 1.0
+MOVEMENT_THRESHOLD = 0.10
+# Forget objects that haven't been seen for this many seconds.
+TRACK_TIMEOUT = 5.0
+
+# Input source settings. These are set from the command line at startup.
+# VIDEO_PATH = None means "use the live webcam".
+VIDEO_PATH = None
+CAMERA_INDEX = 0
+LOOP_VIDEO = True
+# When True, video files play at real-time speed by skipping frames that
+# detection can't keep up with (like a live webcam). When False, every
+# frame is processed, so playback slows down to the detection speed.
+REALTIME_VIDEO = True
 
 latest_alerts = []
 latest_detections = []
@@ -42,41 +66,126 @@ def determine_proximity(box_area, frame_area):
     else:
         return "Far"
 
-def determine_movement(track_id, box_area):
-    if track_id not in previous_areas:
-        previous_areas[track_id] = box_area
+def average_area(samples):
+    return sum(area for _, area in samples) / len(samples)
+
+def determine_movement(track_id, box_area, now):
+    history = movement_history.setdefault(track_id, deque())
+    history.append((now, box_area))
+
+    # Keep only a little more history than we need.
+    while history and now - history[0][0] > MOVEMENT_WINDOW * 1.5:
+        history.popleft()
+
+    samples = list(history)
+
+    # Find the newest sample that is at least MOVEMENT_WINDOW old.
+    past_index = None
+    for i, (t, _) in enumerate(samples):
+        if now - t >= MOVEMENT_WINDOW:
+            past_index = i
+        else:
+            break
+
+    if past_index is None:
         return "Unknown"
 
-    previous_area = previous_areas[track_id]
+    # Average a few samples at each end so jittery boxes don't cause
+    # false readings.
+    recent = average_area(samples[-3:])
+    past = average_area(samples[max(0, past_index - 2):past_index + 1])
 
-    if previous_area <= 0:
-        previous_areas[track_id] = box_area
+    if past <= 0:
         return "Unknown"
 
-    change = (box_area - previous_area) / previous_area
-    previous_areas[track_id] = box_area
+    change = (recent - past) / past
 
-    if change > 0.08:
+    if change > MOVEMENT_THRESHOLD:
         return "Approaching"
-    elif change < -0.08:
+    elif change < -MOVEMENT_THRESHOLD:
         return "Moving Away"
     else:
         return "Stationary"
 
+def forget_old_tracks(now):
+    for track_id in list(movement_history):
+        history = movement_history[track_id]
+        if not history or now - history[-1][0] > TRACK_TIMEOUT:
+            del movement_history[track_id]
+
+def open_camera(index=0):
+    # Pick the camera backend that works best on each operating system.
+    system = platform.system()
+
+    if system == "Darwin":
+        camera = cv2.VideoCapture(index, cv2.CAP_AVFOUNDATION)
+    elif system == "Windows":
+        camera = cv2.VideoCapture(index, cv2.CAP_DSHOW)
+    else:
+        camera = cv2.VideoCapture(index)
+
+    # Fall back to OpenCV's default backend if the preferred one fails.
+    if not camera.isOpened():
+        camera.release()
+        camera = cv2.VideoCapture(index)
+
+    return camera
+
 def generate_frames():
     global latest_alerts, latest_detections
 
-    camera = cv2.VideoCapture(0, cv2.CAP_AVFOUNDATION)
+    if VIDEO_PATH:
+        camera = cv2.VideoCapture(VIDEO_PATH)
+        source_name = f"video file {VIDEO_PATH}"
+    else:
+        camera = open_camera(CAMERA_INDEX)
+        source_name = f"camera {CAMERA_INDEX}"
 
     if not camera.isOpened():
-        print("Unable to open camera.")
+        print(f"Unable to open {source_name}.")
         return
 
+    # For video files, keep a clock so playback matches the video's real
+    # speed: wait when we're ahead, skip frames when detection falls behind.
+    fps = 0
+    if VIDEO_PATH:
+        fps = camera.get(cv2.CAP_PROP_FPS) or 0
+
+    clock_start = time.time()
+    frames_used = 0
+
+    def restart_video():
+        nonlocal clock_start, frames_used
+        # Start the video again and forget old movement history so the
+        # first frames aren't misjudged.
+        camera.set(cv2.CAP_PROP_POS_FRAMES, 0)
+        movement_history.clear()
+        clock_start = time.time()
+        frames_used = 0
+
     while True:
+        if fps > 0 and REALTIME_VIDEO:
+            # Skip frames we've fallen behind on.
+            target = int((time.time() - clock_start) * fps)
+            while frames_used < target - 1:
+                if not camera.grab():
+                    break
+                frames_used += 1
+
         success, frame = camera.read()
+
+        if not success and VIDEO_PATH and LOOP_VIDEO:
+            restart_video()
+            success, frame = camera.read()
 
         if not success:
             break
+
+        frames_used += 1
+
+        # Time of this frame: position in the video for video files,
+        # the real clock for a live camera.
+        now = frames_used / fps if fps > 0 else time.time()
 
         frame_height, frame_width = frame.shape[:2]
         frame_area = frame_height * frame_width
@@ -113,7 +222,7 @@ def generate_frames():
                 proximity = determine_proximity(box_area, frame_area)
 
                 movement = (
-                    determine_movement(track_id, box_area)
+                    determine_movement(track_id, box_area, now)
                     if track_id is not None
                     else "Unknown"
                 )
@@ -148,6 +257,8 @@ def generate_frames():
                     2
                 )
 
+        forget_old_tracks(now)
+
         latest_detections = detections
         latest_alerts = evaluate_rules(detections)
 
@@ -158,6 +269,12 @@ def generate_frames():
             continue
 
         frame_bytes = buffer.tobytes()
+
+        if fps > 0:
+            # Don't play faster than the video's real speed.
+            remaining = frames_used / fps - (time.time() - clock_start)
+            if remaining > 0:
+                time.sleep(remaining)
 
         yield (b'--frame\r\n'
                b'Content-Type: image/jpeg\r\n\r\n' + frame_bytes + b'\r\n')
@@ -183,5 +300,46 @@ def get_alerts():
 def get_detections():
     return jsonify(latest_detections)
 
+def parse_args():
+    parser = argparse.ArgumentParser(
+        description="Run the Multimedia Expert System dashboard."
+    )
+    parser.add_argument(
+        "--video",
+        help="Path to a video file to use instead of the webcam."
+    )
+    parser.add_argument(
+        "--camera",
+        type=int,
+        default=0,
+        help="Webcam number to use (default 0). Ignored when --video is set."
+    )
+    parser.add_argument(
+        "--no-loop",
+        action="store_true",
+        help="Stop at the end of the video instead of starting it again."
+    )
+    parser.add_argument(
+        "--every-frame",
+        action="store_true",
+        help="Run detection on every video frame, even if playback slows down."
+    )
+    return parser.parse_args()
+
 if __name__ == "__main__":
+    args = parse_args()
+
+    if args.video:
+        video_path = os.path.abspath(args.video)
+        if not os.path.isfile(video_path):
+            raise SystemExit(f"Video file not found: {video_path}")
+        VIDEO_PATH = video_path
+        print(f"Using video file: {VIDEO_PATH}")
+    else:
+        print(f"Using camera {args.camera}")
+
+    CAMERA_INDEX = args.camera
+    LOOP_VIDEO = not args.no_loop
+    REALTIME_VIDEO = not args.every_frame
+
     app.run(debug=False, threaded=True, use_reloader=False)
